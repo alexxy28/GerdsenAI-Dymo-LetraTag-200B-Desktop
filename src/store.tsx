@@ -14,11 +14,15 @@ import {
   type ReactNode,
 } from "react";
 import * as backend from "./backend";
+import { fontStack } from "./data";
 import { buildBitmap, buildPrintBitmap, bitmapToPngBase64 } from "./raster";
-import type { Bitmap, LabelState, PrintResult, Snapshot } from "./types";
+import type { Bitmap, DrawPoint, LabelState, PrintResult, Snapshot } from "./types";
+
+let fontImportId = 0;
 
 function isEmpty(s: LabelState): boolean {
   if (s.mode === "barcode") return !(s.barcode || "").trim();
+  if (s.mode === "drawing") return !buildBitmap(s).data.some(Boolean);
   return !((s.line1 || "").trim() || (s.twoLines && (s.line2 || "").trim()) || s.icon || s.date);
 }
 
@@ -27,6 +31,7 @@ function snapshot(s: LabelState): Snapshot {
     line1: s.line1, line2: s.line2, twoLines: s.twoLines, font: s.font, fontFamily: s.fontFamily,
     bold: s.bold, underline: s.underline, invert: s.invert, align: s.align, tape: s.tape,
     mode: s.mode, barcode: s.barcode, icon: s.icon, date: s.date, padding: s.padding,
+    labelLength: s.labelLength, drawing: s.drawing, stretch: s.stretch,
   };
 }
 
@@ -100,6 +105,11 @@ function initialState(): LabelState {
     icon: "",
     date: false,
     padding: 1,
+    labelLength: 0,
+    drawing: [],
+    drawTool: "pen",
+    brushSize: 1,
+    customFonts: [],
     print: null,
     history: [],
     settingsOpen: false,
@@ -122,7 +132,10 @@ export interface Store {
   setBarcode: (v: string) => void;
   setPadding: (v: number) => void;
   toggleTwo: () => void;
-  setMode: (m: "text" | "barcode") => void;
+  setMode: (m: LabelState["mode"]) => void;
+  startStroke: (point: DrawPoint) => void;
+  extendStroke: (point: DrawPoint) => void;
+  importFont: (file: File) => Promise<void>;
   // style
   setFontSize: (f: "S" | "M" | "L") => void;
   setFontFamily: (f: LabelState["fontFamily"]) => void;
@@ -162,6 +175,7 @@ export function useStore(): Store {
 export function LabelStudioProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<LabelState>(initialState);
   const [fontsReady, setFontsReady] = useState(false);
+  const [fontRevision, setFontRevision] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -180,7 +194,7 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     [
       state.mode, state.line1, state.line2, state.twoLines, state.font, state.fontFamily,
       state.bold, state.underline, state.align, state.barcode, state.icon, state.date,
-      state.padding, fontsReady,
+      state.padding, state.labelLength, state.stretch, state.drawing, fontsReady, fontRevision,
     ],
   );
 
@@ -190,17 +204,21 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     patch({ print: { stage: "rasterizing", percent: 0, sent: 0, total: 0, result: null } });
     try {
-      const png = bitmapToPngBase64(buildPrintBitmap(s));
+      const printBitmap = buildPrintBitmap(s);
+      if (printBitmap.w * s.stretch > 8000) {
+        throw new Error("Label is too long. Shorten the content or reduce the stretch setting (maximum 8000 printed columns).");
+      }
+      const png = bitmapToPngBase64(printBitmap);
       const reply = await backend.printLabel(png, s.stretch, s.addr || undefined);
       const result = mapResult(reply.code);
       const cur = stateRef.current;
       let history = cur.history;
       if (result.ok) {
         const label =
-          cur.mode === "barcode"
-            ? "▮ " + cur.barcode
-            : cur.line1 + (cur.twoLines && cur.line2 ? " / " + cur.line2 : "");
-        history = [{ text: label, snap: snapshot(cur) }, ...history].slice(0, 8);
+          s.mode === "drawing" ? "Drawing" : s.mode === "barcode"
+            ? "▮ " + s.barcode
+            : s.line1 + (s.twoLines && s.line2 ? " / " + s.line2 : "");
+        history = [{ text: label, snap: snapshot(s) }, ...history].slice(0, 8);
       }
       setState((st) => ({
         ...st,
@@ -277,6 +295,15 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
   // ----- mount: fonts, reconnect, print events, keyboard -----
 
   useEffect(() => {
+    let cancelled = false;
+    // Fonts are loaded lazily by the browser, including bundled fonts not yet used.
+    void document.fonts.load(`${state.bold ? 700 : 500} 22px ${fontStack(state.fontFamily)}`)
+      .then(() => { if (!cancelled) setFontRevision((v) => v + 1); })
+      .catch(() => { /* The canvas can still use its fallback font. */ });
+    return () => { cancelled = true; };
+  }, [state.fontFamily, state.bold]);
+
+  useEffect(() => {
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => setFontsReady(true));
     } else {
@@ -340,6 +367,28 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     setPadding: (v) => patch({ padding: v }),
     toggleTwo: () => patch({ twoLines: !stateRef.current.twoLines }),
     setMode: (m) => patch({ mode: m, print: null }),
+    startStroke: (point) => setState((s) => ({
+      ...s, print: null,
+      drawing: [...s.drawing, { points: [point], size: s.brushSize, erase: s.drawTool === "eraser" }],
+    })),
+    extendStroke: (point) => setState((s) => {
+      const last = s.drawing[s.drawing.length - 1];
+      if (!last) return s;
+      const prev = last.points[last.points.length - 1];
+      if (prev.x === point.x && prev.y === point.y) return s;
+      return { ...s, drawing: [...s.drawing.slice(0, -1), { ...last, points: [...last.points, point] }] };
+    }),
+    importFont: async (file) => {
+      if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) throw new Error("Choose a TTF, OTF, WOFF or WOFF2 font.");
+      if (file.size > 20 * 1024 * 1024) throw new Error("Font files must be smaller than 20 MB.");
+      const id = `custom_${Date.now()}_${++fontImportId}` as const;
+      const face = await new FontFace(id, await file.arrayBuffer()).load();
+      document.fonts.add(face);
+      setState((s) => ({
+        ...s, fontFamily: id, print: null,
+        customFonts: [...s.customFonts, { id, label: file.name.replace(/\.[^.]+$/, "") }],
+      }));
+    },
     setFontSize: (f) => patch({ font: f }),
     setFontFamily: (f) => patch({ fontFamily: f }),
     toggleBold: () => patch({ bold: !stateRef.current.bold }),

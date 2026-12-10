@@ -1,7 +1,7 @@
 // Static design data ported verbatim from the Claude Design prototype:
 // accent, tape colours, label typefaces, printable glyphs and templates.
 
-import type { Accent, FontFamily, Snapshot, TapeId } from "./types";
+import type { Accent, BuiltinFontFamily, FontFamily, Snapshot, TapeId } from "./types";
 
 /** The design ships a single accent; green is the default identity. */
 export function accent(): Accent {
@@ -48,15 +48,24 @@ export const TAPES: Record<TapeId, Tape> = {
 /** Printable glyphs that prepend to line 1. "" = none (shown as ∅). */
 export const ICONS = ["", "★", "♥", "✓", "→", "●", "⚡", "☂", "✿", "✱"];
 
-export const FONT_ORDER: FontFamily[] = ["condensed", "grotesk", "mono", "display", "script"];
+export const FONT_ORDER: BuiltinFontFamily[] = ["condensed", "grotesk", "mono", "display", "script", "sans", "serif", "slab"];
 
-export const FONTS: Record<FontFamily, { label: string; stack: string }> = {
+export const FONTS: Record<BuiltinFontFamily, { label: string; stack: string }> = {
   condensed: { label: "Condensed", stack: "'Oswald','Arial Narrow','Roboto Condensed',sans-serif" },
   grotesk: { label: "Grotesk", stack: "'Space Grotesk',system-ui,sans-serif" },
   mono: { label: "Mono", stack: "'JetBrains Mono',ui-monospace,Menlo,monospace" },
   display: { label: "Display", stack: "'Anton','Arial Narrow',sans-serif" },
   script: { label: "Script", stack: "'Caveat',ui-rounded,cursive" },
+  sans: { label: "Sans", stack: "Arial,Helvetica,sans-serif" },
+  serif: { label: "Serif", stack: "Georgia,'Times New Roman',serif" },
+  slab: { label: "Slab", stack: "'Courier New',Courier,monospace" },
 };
+
+export function fontStack(family: FontFamily): string {
+  return family.startsWith("custom_")
+    ? `"${family}",sans-serif`
+    : FONTS[family as BuiltinFontFamily].stack;
+}
 
 export interface Template {
   name: string;

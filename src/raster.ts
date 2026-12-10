@@ -7,11 +7,12 @@
 // preview. buildPrintBitmap() bakes invert so the PNG handed to the engine is
 // byte-for-byte what prints.
 
-import { FONTS, TAPES, type Tape } from "./data";
+import { fontStack, TAPES, type Tape } from "./data";
 import { code128Bitmap } from "./barcode";
+import { DEFAULT_DRAWING_MM, drawingBitmap, HEAD_PX, lengthPixels, MM_PER_PIXEL, padBitmap } from "./drawing";
 import type { Bitmap, LabelState } from "./types";
 
-export const HEAD_PX = 30;
+export { HEAD_PX } from "./drawing";
 
 export function todayStr(): string {
   const d = new Date();
@@ -38,7 +39,11 @@ function drawLine(
 
 export function buildBitmap(s: LabelState): Bitmap {
   const H = HEAD_PX;
-  if (s.mode === "barcode") return code128Bitmap(s.barcode || "", H);
+  const requestedWidth = lengthPixels(s.labelLength, s.stretch);
+  if (s.mode === "drawing") {
+    return drawingBitmap(requestedWidth || lengthPixels(DEFAULT_DRAWING_MM, s.stretch), s.drawing);
+  }
+  if (s.mode === "barcode") return padBitmap(code128Bitmap(s.barcode || "", H), requestedWidth, "center");
 
   const L = s.twoLines ? [s.line1 || "", s.line2 || ""] : [s.line1 || ""];
   if (s.icon) L[0] = s.icon + " " + L[0];
@@ -49,7 +54,6 @@ export function buildBitmap(s: LabelState): Bitmap {
 
   const sizeMap = s.twoLines ? { S: 10, M: 12, L: 14 } : { S: 17, M: 22, L: 26 };
   const px = (sizeMap as Record<string, number>)[s.font] || 20;
-  const ff = FONTS[s.fontFamily] || FONTS.condensed;
   const weight = s.bold
     ? s.fontFamily === "display"
       ? "400"
@@ -57,7 +61,7 @@ export function buildBitmap(s: LabelState): Bitmap {
     : s.fontFamily === "display"
       ? "400"
       : "500";
-  const font = weight + " " + px + "px " + ff.stack;
+  const font = weight + " " + px + "px " + fontStack(s.fontFamily);
 
   const measureCtx = document.createElement("canvas").getContext("2d")!;
   measureCtx.font = font;
@@ -67,7 +71,7 @@ export function buildBitmap(s: LabelState): Bitmap {
   });
   tw = Math.ceil(tw) + 6;
   const pad = (s.padding || 0) * 7;
-  const W = Math.max(8, tw + pad * 2);
+  const W = Math.max(8, tw + pad * 2, requestedWidth);
 
   const off = document.createElement("canvas");
   off.width = W;
@@ -125,11 +129,14 @@ function fillPaper(ctx: CanvasRenderingContext2D, cv: HTMLCanvasElement, tape: T
 }
 
 /** Paints the live preview onto a visible canvas, upscaled over the tape colour. */
-export function paint(cv: HTMLCanvasElement, b: Bitmap, s: LabelState, kind: "main" | "mini"): void {
+export function paint(cv: HTMLCanvasElement, b: Bitmap, s: LabelState, kind: "main" | "mini" | "drawing"): void {
   const cfg = kind === "main" ? { maxW: 760, scale: 15 } : { maxW: 300, scale: 7 };
   let sc = Math.floor(cfg.maxW / Math.max(1, b.w));
   sc = Math.max(2, Math.min(cfg.scale, sc));
   if (!isFinite(sc)) sc = 4;
+  // Drawing uses a 1:1 backing bitmap and CSS zoom: resizing a long label must
+  // not allocate a giant zoomed canvas or change its pixel coordinates.
+  if (kind === "drawing") sc = 1;
   cv.width = b.w * sc;
   cv.height = b.h * sc;
   cv.style.width = b.w * sc + "px";
@@ -182,5 +189,5 @@ export function bitmapToPngBase64(b: Bitmap): string {
 }
 
 export function sizeNote(lastW: number, stretch: number): string {
-  return "12 mm tall · ~" + Math.max(8, Math.round((lastW || 40) * 0.127 * stretch)) + " mm printed";
+  return "12 mm tape · ~" + Math.round(lastW * MM_PER_PIXEL * stretch) + " mm content";
 }

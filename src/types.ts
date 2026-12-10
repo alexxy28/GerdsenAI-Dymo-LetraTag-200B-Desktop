@@ -4,10 +4,18 @@ export type Accent = { hex: string; grad: string };
 export type Screen = "connect" | "editor";
 export type Conn = "idle" | "scan" | "found" | "pairing" | "on";
 export type FontSize = "S" | "M" | "L";
-export type FontFamily = "condensed" | "grotesk" | "mono" | "display" | "script";
+export type BuiltinFontFamily = "condensed" | "grotesk" | "mono" | "display" | "script" | "sans" | "serif" | "slab";
+export type FontFamily = BuiltinFontFamily | `custom_${string}`;
 export type Align = "left" | "center" | "right";
 export type TapeId = "white" | "clear" | "yellow" | "red" | "green" | "blue" | "silver";
-export type Mode = "text" | "barcode";
+export type Mode = "text" | "barcode" | "drawing";
+export interface DrawPoint { x: number; y: number }
+export interface DrawStroke {
+  points: DrawPoint[];
+  size: number;
+  erase: boolean;
+}
+export interface CustomFont { id: `custom_${string}`; label: string }
 export type PrintStage = "rasterizing" | "sending" | "result";
 
 export interface PrintResult {
@@ -43,6 +51,9 @@ export interface Snapshot {
   icon: string;
   date: boolean;
   padding: number;
+  labelLength: number;
+  drawing: DrawStroke[];
+  stretch: number;
 }
 
 export interface HistoryItem {
@@ -76,6 +87,12 @@ export interface LabelState {
   icon: string;
   date: boolean;
   padding: number;
+  /** Requested content length in mm; zero means automatic (60 mm for drawing). */
+  labelLength: number;
+  drawing: DrawStroke[];
+  drawTool: "pen" | "eraser";
+  brushSize: number;
+  customFonts: CustomFont[];
   // transient
   print: PrintState | null;
   history: HistoryItem[];

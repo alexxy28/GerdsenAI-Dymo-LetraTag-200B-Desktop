@@ -1,7 +1,8 @@
 // The editor sidebar: Content, Typeface, Style, Extras, Tape colour, Templates.
 // A faithful port of the prototype's sidebar with the same controls and styling.
 
-import { accent, FONTS, FONT_ORDER, ICONS, TAPE_ORDER, TAPES, TEMPLATES } from "../data";
+import { accent, ICONS, TAPE_ORDER, TAPES, TEMPLATES } from "../data";
+import { DrawingTools, FontPicker, LabelLength } from "./EditorControls";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 import { css, SEC_LABEL, seg } from "../ui";
@@ -20,7 +21,8 @@ export function Sidebar() {
           <div style={css(SEC_LABEL)}>Content</div>
           <div style={css("display:flex;gap:6px;padding:3px;background:rgba(255,255,255,.04);border-radius:9px;border:1px solid rgba(255,255,255,.07);margin-bottom:10px;")}>
             <button onClick={() => s.setMode("text")} style={css(seg(isText) + ";flex:1;text-align:center;padding:9px;")}>Text</button>
-            <button onClick={() => s.setMode("barcode")} style={css(seg(!isText) + ";flex:1;text-align:center;padding:9px;")}>Barcode</button>
+            <button onClick={() => s.setMode("barcode")} style={css(seg(state.mode === "barcode") + ";flex:1;text-align:center;padding:9px;")}>Barcode</button>
+            <button onClick={() => s.setMode("drawing")} style={css(seg(state.mode === "drawing") + ";flex:1;text-align:center;padding:9px;")}>Draw</button>
           </div>
 
           {isText ? (
@@ -46,34 +48,24 @@ export function Sidebar() {
                 </div>
               </div>
             </div>
-          ) : (
+          ) : state.mode === "barcode" ? (
             <input
               value={state.barcode}
               onChange={(e) => s.setBarcode(e.target.value)}
               placeholder="Barcode data"
               style={css("width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:#161619;color:#f2f2f4;font-size:12px;font-weight:600;font-family:ui-monospace,Menlo,monospace;")}
             />
-          )}
+          ) : <DrawingTools />}
         </div>
+
+        <LabelLength />
 
         {isText && (
           <>
             {/* ---------- Typeface ---------- */}
             <div>
-              <div style={css(SEC_LABEL)}>Typeface</div>
-              <div style={css("display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;")}>
-                {FONT_ORDER.map((id) => {
-                  const ff = FONTS[id];
-                  const on = state.fontFamily === id;
-                  const extra =
-                    ";font-family:" + ff.stack + ";" + (id === "display" ? "letter-spacing:.02em;" : "") + (id === "script" ? "font-size:14px;" : "font-size:12px;");
-                  return (
-                    <button key={id} onClick={() => s.setFontFamily(id)} style={css(seg(on) + extra)}>
-                      {ff.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <FontPicker />
+              <div style={{ height: 16 }} />
 
               {/* ---------- Style ---------- */}
               <div style={css(SEC_LABEL)}>Style</div>

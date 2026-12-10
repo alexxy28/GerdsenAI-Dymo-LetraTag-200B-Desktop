@@ -54,8 +54,16 @@ on macOS, right-click the app → *Open* (or `xattr -dr com.apple.quarantine "La
 
 - **Pixel-accurate live preview** at the printer's true 30 px head height, composited over the chosen
   tape colour (white, clear, yellow, red, green, blue, silver). Preview == print.
-- **Five label typefaces** (Condensed, Grotesk, Mono, Display, Script), S/M/L sizing, bold, underline,
+- **Eight typeface choices** (Condensed, Grotesk, Mono, Display, Script, Sans, Serif, Slab), plus
+  **custom TTF/OTF/WOFF/WOFF2 font import** (multiple files, available for the current session).
+  The first five fonts are bundled; Sans, Serif and Slab use system fonts.
+  S/M/L sizing, bold, underline,
   invert, alignment, padding, one or two lines.
+- **Drawing mode** — draw directly on a zoomed 30-pixel grid with pen, eraser, adjustable brush,
+  undo and clear. Drawings use the same exact preview/print bitmap.
+- **Custom label lengths** — choose Auto or an approximate 10–500 mm content length. Text and barcodes
+  expand if needed rather than being cropped. Drawings default to 60 mm; shortening the canvas hides
+  strokes outside its bounds without deleting them. Feed/cut margins add extra tape.
 - **Printable glyphs**, "insert today's date", and 8 quick-start templates (name badge, cable label,
   pantry jar, address, and more).
 - **Real, scannable Code 128 barcodes.**
@@ -124,6 +132,9 @@ engine/.venv/Scripts/python -m pip install bleak~=1.1.1 pillow~=11.0.0 "python-b
 
 npm run tauri dev
 ```
+
+Run frontend raster and drawing tests with `npm test`, or check the production frontend with
+`npm run build`. Physical label lengths are estimates and can vary with printer feed/cut margins.
 
 In a debug build the app launches the sidecar straight from `engine/.venv` (no freeze needed), so
 frontend iteration is fast.

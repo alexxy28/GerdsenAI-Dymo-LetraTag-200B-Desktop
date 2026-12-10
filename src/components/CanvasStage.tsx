@@ -7,6 +7,7 @@ import { Icon } from "../icons";
 import { paint, sizeNote } from "../raster";
 import { useStore } from "../store";
 import { css } from "../ui";
+import { DrawingCanvas } from "./DrawingCanvas";
 
 export function CanvasStage() {
   const { state, bitmap, doPrint, applySnapshot } = useStore();
@@ -16,6 +17,7 @@ export function CanvasStage() {
   const empty =
     state.mode === "barcode"
       ? !(state.barcode || "").trim()
+      : state.mode === "drawing" ? !bitmap.data.some(Boolean)
       : !((state.line1 || "").trim() || (state.twoLines && (state.line2 || "").trim()) || state.icon || state.date);
 
   useEffect(() => {
@@ -24,7 +26,7 @@ export function CanvasStage() {
 
   const printRunning = !!(state.print && state.print.stage !== "result");
   const printLabel = printRunning ? "Printing…" : state.conn === "on" ? "Print" : "Connect & print";
-  const disabled = empty && state.mode === "text";
+  const disabled = empty;
   const pBase = "display:inline-flex;align-items:center;gap:6px;border:none;border-radius:9px;color:#0a0a0a;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;padding:9px 18px;";
   const pBg =
     printRunning || disabled
@@ -50,7 +52,14 @@ export function CanvasStage() {
       <div style={css("flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:radial-gradient(130% 130% at 50% -5%,#15151c,#0a0a0d 68%);overflow:hidden;padding:32px;")}>
         <div style={css(glow)} />
 
-        {empty ? (
+        {state.mode === "drawing" ? (
+          <div style={{ position: "relative", zIndex: 1, width: "100%", minWidth: 0 }}>
+            <DrawingCanvas />
+            <div style={{ color: "#8a8a92", fontSize: 12, marginTop: 12, textAlign: "center" }}>
+              {sizeNote(bitmap.w, state.stretch)} · draw on the pixel grid
+            </div>
+          </div>
+        ) : empty ? (
           <div style={css("position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;")}>
             <div style={css("width:220px;height:64px;border:2px dashed rgba(255,255,255,.12);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#4a4a52;font-size:13px;font-weight:600;")}>
               your label
@@ -58,8 +67,8 @@ export function CanvasStage() {
             <div style={css("font-size:13px;color:#6e6e76;font-weight:600;")}>Type in the sidebar to design a label</div>
           </div>
         ) : (
-          <div style={css("position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:20px;")}>
-            <div style={css("position:relative;padding:20px;border-radius:9px;background:rgba(0,0,0,.32);box-shadow:0 16px 55px -14px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.06);max-width:760px;overflow:hidden;")}>
+          <div style={css("position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:20px;max-width:100%;min-width:0;")}>
+            <div style={css("position:relative;padding:20px;border-radius:9px;background:rgba(0,0,0,.32);box-shadow:0 16px 55px -14px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.06);max-width:100%;overflow-x:auto;")}>
               <canvas className="gcv" ref={mainRef} />
             </div>
             <div style={css("display:flex;align-items:center;gap:10px;font-size:12px;color:#62626a;font-weight:600;letter-spacing:.02em;")}>
@@ -72,7 +81,7 @@ export function CanvasStage() {
 
         <div style={css("position:absolute;top:18px;right:20px;z-index:2;display:flex;align-items:center;gap:10px;")}>
           <span style={{ fontSize: 12, fontWeight: 600, color: resultColor, minHeight: 16 }}>{resultText}</span>
-          <button onClick={doPrint} style={css(pBase + pBg)}>
+          <button disabled={disabled || printRunning} onClick={doPrint} style={css(pBase + pBg)}>
             <Icon name="printer" size={15} />
             {printLabel}
           </button>
