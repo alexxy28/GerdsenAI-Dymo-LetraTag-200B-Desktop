@@ -11,6 +11,7 @@ import { fontStack, TAPES, type Tape } from "./data";
 import { code128Bitmap } from "./barcode";
 import { DEFAULT_DRAWING_MM, drawingBitmap, HEAD_PX, lengthPixels, MM_PER_PIXEL, padBitmap } from "./drawing";
 import type { Bitmap, LabelState } from "./types";
+import { blockFont, textLayout } from "./layout";
 
 export { HEAD_PX } from "./drawing";
 
@@ -44,6 +45,23 @@ export function buildBitmap(s: LabelState): Bitmap {
     return drawingBitmap(requestedWidth || lengthPixels(DEFAULT_DRAWING_MM, s.stretch), s.drawing);
   }
   if (s.mode === "barcode") return padBitmap(code128Bitmap(s.barcode || "", H), requestedWidth, "center");
+  if (s.mode === "layout") {
+    const layout = textLayout(s.textBlocks, s.labelLength, s.stretch);
+    const canvas = document.createElement("canvas");
+    canvas.width = layout.width;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, H);
+    ctx.fillStyle = "#000";
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left";
+    for (const item of layout.blocks) {
+      ctx.font = blockFont(item.block);
+      ctx.fillText(item.block.text, item.x + item.left, item.y + item.ascent);
+    }
+    return readBitmap(ctx, canvas.width, H);
+  }
 
   const L = s.twoLines ? [s.line1 || "", s.line2 || ""] : [s.line1 || ""];
   if (s.icon) L[0] = s.icon + " " + L[0];
@@ -91,6 +109,10 @@ export function buildBitmap(s: LabelState): Bitmap {
     drawLine(c, L[0], ax, H * 0.5, s, px);
   }
 
+  return readBitmap(c, W, H);
+}
+
+function readBitmap(c: CanvasRenderingContext2D, W: number, H: number): Bitmap {
   const d = c.getImageData(0, 0, W, H).data;
   const data = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {

@@ -61,6 +61,12 @@ on macOS, right-click the app → *Open* (or `xattr -dr com.apple.quarantine "La
   invert, alignment, padding, one or two lines.
 - **Drawing mode** — draw directly on a zoomed 30-pixel grid with pen, eraser, adjustable brush,
   undo and clear. Drawings use the same exact preview/print bitmap.
+- **Layout mode** — place multiple independent text blocks on one label. Each block has its own
+  font (including imported fonts), pixel size, bold setting and X/Y position. Drag blocks, nudge with
+  arrow keys (Shift for 10 px), or align them left/centre/right and top/middle/bottom.
+  Selection outlines never print. All blocks are combined into one print, and Recent restores the
+  whole layout. The canvas defaults to 60 mm and supports custom lengths; long blocks expand it
+  rather than being cut off. Blocks are kept inside the 30-pixel-high printable area.
 - **Custom label lengths** — choose Auto or an approximate 10–500 mm content length. Text and barcodes
   expand if needed rather than being cropped. Drawings default to 60 mm; shortening the canvas hides
   strokes outside its bounds without deleting them. Feed/cut margins add extra tape.

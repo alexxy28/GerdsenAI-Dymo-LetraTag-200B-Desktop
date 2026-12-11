@@ -9,13 +9,13 @@ function label(overrides: Partial<LabelState> = {}): LabelState {
     mode: "text", line1: "Hello", line2: "", twoLines: false, font: "M",
     fontFamily: "condensed", bold: false, underline: false, invert: false,
     align: "center", icon: "", date: false, padding: 1,
-    barcode: "123", labelLength: 0, stretch: 2, drawing: [],
+    barcode: "123", labelLength: 0, stretch: 2, drawing: [], textBlocks: [],
     ...overrides,
   } as LabelState;
 }
 
 function mockCanvas() {
-  const contexts: Array<{ font: string; measureText: ReturnType<typeof vi.fn> }> = [];
+  const contexts: Array<{ font: string; measureText: ReturnType<typeof vi.fn>; fillText: ReturnType<typeof vi.fn> }> = [];
   vi.stubGlobal("document", {
     createElement: () => {
       const canvas = {
@@ -73,5 +73,20 @@ describe("shared preview / print raster", () => {
     expect(preview.w).toBe(lengthPixels(75, 2));
     expect(preview.data.filter(Boolean)).toHaveLength(4);
     expect(buildPrintBitmap(state)).toEqual(preview);
+  });
+  it("composes separate text blocks at their own positions and prints the same bitmap", () => {
+    const contexts = mockCanvas();
+    const state = label({
+      mode: "layout", invert: true, labelLength: 100,
+      textBlocks: [
+        { id: "a", text: "Name", fontFamily: "serif", size: 10, bold: true, x: 5, y: 0 },
+        { id: "b", text: "Date", fontFamily: "custom_example", size: 10, bold: false, x: 100, y: 18 },
+      ],
+    });
+    const bitmap = buildBitmap(state);
+    expect(bitmap.w).toBe(lengthPixels(100, 2));
+    expect(contexts[1].fillText.mock.calls).toEqual([["Name", 5, 8], ["Date", 100, 26]]);
+    expect(contexts[1].font).toContain('"custom_example"');
+    expect(buildPrintBitmap(state)).toEqual(bitmap);
   });
 });

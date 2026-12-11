@@ -8,6 +8,7 @@ import { paint, sizeNote } from "../raster";
 import { useStore } from "../store";
 import { css } from "../ui";
 import { DrawingCanvas } from "./DrawingCanvas";
+import { LayoutCanvas } from "./LayoutCanvas";
 
 export function CanvasStage() {
   const { state, bitmap, doPrint, applySnapshot } = useStore();
@@ -18,6 +19,7 @@ export function CanvasStage() {
     state.mode === "barcode"
       ? !(state.barcode || "").trim()
       : state.mode === "drawing" ? !bitmap.data.some(Boolean)
+      : state.mode === "layout" ? !state.textBlocks.some((b) => b.text.trim())
       : !((state.line1 || "").trim() || (state.twoLines && (state.line2 || "").trim()) || state.icon || state.date);
 
   useEffect(() => {
@@ -52,7 +54,14 @@ export function CanvasStage() {
       <div style={css("flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:radial-gradient(130% 130% at 50% -5%,#15151c,#0a0a0d 68%);overflow:hidden;padding:32px;")}>
         <div style={css(glow)} />
 
-        {state.mode === "drawing" ? (
+        {state.mode === "layout" ? (
+          <div style={{ position: "relative", zIndex: 1, width: "100%", minWidth: 0 }}>
+            <LayoutCanvas />
+            <div style={{ color: "#8a8a92", fontSize: 12, marginTop: 12, textAlign: "center" }}>
+              {sizeNote(bitmap.w, state.stretch)} · drag text blocks to position them
+            </div>
+          </div>
+        ) : state.mode === "drawing" ? (
           <div style={{ position: "relative", zIndex: 1, width: "100%", minWidth: 0 }}>
             <DrawingCanvas />
             <div style={{ color: "#8a8a92", fontSize: 12, marginTop: 12, textAlign: "center" }}>

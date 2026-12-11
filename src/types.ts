@@ -8,7 +8,17 @@ export type BuiltinFontFamily = "condensed" | "grotesk" | "mono" | "display" | "
 export type FontFamily = BuiltinFontFamily | `custom_${string}`;
 export type Align = "left" | "center" | "right";
 export type TapeId = "white" | "clear" | "yellow" | "red" | "green" | "blue" | "silver";
-export type Mode = "text" | "barcode" | "drawing";
+export type Mode = "text" | "barcode" | "drawing" | "layout";
+export interface TextBlock {
+  id: string;
+  text: string;
+  fontFamily: FontFamily;
+  size: number;
+  bold: boolean;
+  /** Top-left position in printer pixels, not screen pixels. */
+  x: number;
+  y: number;
+}
 export interface DrawPoint { x: number; y: number }
 export interface DrawStroke {
   points: DrawPoint[];
@@ -54,6 +64,7 @@ export interface Snapshot {
   labelLength: number;
   drawing: DrawStroke[];
   stretch: number;
+  textBlocks: TextBlock[];
 }
 
 export interface HistoryItem {
@@ -93,6 +104,8 @@ export interface LabelState {
   drawTool: "pen" | "eraser";
   brushSize: number;
   customFonts: CustomFont[];
+  textBlocks: TextBlock[];
+  selectedBlockId: string | null;
   // transient
   print: PrintState | null;
   history: HistoryItem[];

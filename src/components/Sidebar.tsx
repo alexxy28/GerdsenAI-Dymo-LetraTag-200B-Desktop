@@ -6,6 +6,7 @@ import { DrawingTools, FontPicker, LabelLength } from "./EditorControls";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 import { css, SEC_LABEL, seg } from "../ui";
+import { LayoutControls } from "./LayoutControls";
 
 export function Sidebar() {
   const s = useStore();
@@ -19,10 +20,11 @@ export function Sidebar() {
         {/* ---------- Content ---------- */}
         <div>
           <div style={css(SEC_LABEL)}>Content</div>
-          <div style={css("display:flex;gap:6px;padding:3px;background:rgba(255,255,255,.04);border-radius:9px;border:1px solid rgba(255,255,255,.07);margin-bottom:10px;")}>
+          <div style={css("display:flex;flex-wrap:wrap;gap:6px;padding:3px;background:rgba(255,255,255,.04);border-radius:9px;border:1px solid rgba(255,255,255,.07);margin-bottom:10px;")}>
             <button onClick={() => s.setMode("text")} style={css(seg(isText) + ";flex:1;text-align:center;padding:9px;")}>Text</button>
             <button onClick={() => s.setMode("barcode")} style={css(seg(state.mode === "barcode") + ";flex:1;text-align:center;padding:9px;")}>Barcode</button>
             <button onClick={() => s.setMode("drawing")} style={css(seg(state.mode === "drawing") + ";flex:1;text-align:center;padding:9px;")}>Draw</button>
+            <button onClick={() => s.setMode("layout")} style={css(seg(state.mode === "layout") + ";flex:1;text-align:center;padding:9px;")}>Layout</button>
           </div>
 
           {isText ? (
@@ -55,7 +57,7 @@ export function Sidebar() {
               placeholder="Barcode data"
               style={css("width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:#161619;color:#f2f2f4;font-size:12px;font-weight:600;font-family:ui-monospace,Menlo,monospace;")}
             />
-          ) : <DrawingTools />}
+          ) : state.mode === "layout" ? <LayoutControls /> : <DrawingTools />}
         </div>
 
         <LabelLength />

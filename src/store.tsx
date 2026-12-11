@@ -16,13 +16,16 @@ import {
 import * as backend from "./backend";
 import { fontStack } from "./data";
 import { buildBitmap, buildPrintBitmap, bitmapToPngBase64 } from "./raster";
-import type { Bitmap, DrawPoint, LabelState, PrintResult, Snapshot } from "./types";
+import type { Bitmap, DrawPoint, LabelState, PrintResult, Snapshot, TextBlock } from "./types";
+import { blockFont, textLayout } from "./layout";
 
 let fontImportId = 0;
+let textBlockId = 2;
 
 function isEmpty(s: LabelState): boolean {
   if (s.mode === "barcode") return !(s.barcode || "").trim();
   if (s.mode === "drawing") return !buildBitmap(s).data.some(Boolean);
+  if (s.mode === "layout") return !s.textBlocks.some((b) => b.text.trim());
   return !((s.line1 || "").trim() || (s.twoLines && (s.line2 || "").trim()) || s.icon || s.date);
 }
 
@@ -32,6 +35,7 @@ function snapshot(s: LabelState): Snapshot {
     bold: s.bold, underline: s.underline, invert: s.invert, align: s.align, tape: s.tape,
     mode: s.mode, barcode: s.barcode, icon: s.icon, date: s.date, padding: s.padding,
     labelLength: s.labelLength, drawing: s.drawing, stretch: s.stretch,
+    textBlocks: s.textBlocks,
   };
 }
 
@@ -110,6 +114,8 @@ function initialState(): LabelState {
     drawTool: "pen",
     brushSize: 1,
     customFonts: [],
+    textBlocks: [{ id: "block_1", text: "Text 1", fontFamily: "condensed", size: 18, bold: false, x: 4, y: 4 }],
+    selectedBlockId: "block_1",
     print: null,
     history: [],
     settingsOpen: false,
@@ -136,6 +142,9 @@ export interface Store {
   startStroke: (point: DrawPoint) => void;
   extendStroke: (point: DrawPoint) => void;
   importFont: (file: File) => Promise<void>;
+  addTextBlock: () => void;
+  updateTextBlock: (id: string, changes: Partial<Omit<TextBlock, "id">>) => void;
+  removeTextBlock: (id: string) => void;
   // style
   setFontSize: (f: "S" | "M" | "L") => void;
   setFontFamily: (f: LabelState["fontFamily"]) => void;
@@ -184,7 +193,10 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applySnapshot = useCallback((snap: Partial<Snapshot>) => {
-    setState((s) => ({ ...s, ...snap, print: null }));
+    setState((s) => ({
+      ...s, ...snap, print: null,
+      selectedBlockId: snap.textBlocks ? snap.textBlocks[0]?.id ?? null : s.selectedBlockId,
+    }));
   }, []);
 
   // Single shared 1-bit raster; recomputed when content/style or fonts change.
@@ -194,7 +206,7 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     [
       state.mode, state.line1, state.line2, state.twoLines, state.font, state.fontFamily,
       state.bold, state.underline, state.align, state.barcode, state.icon, state.date,
-      state.padding, state.labelLength, state.stretch, state.drawing, fontsReady, fontRevision,
+      state.padding, state.labelLength, state.stretch, state.drawing, state.textBlocks, fontsReady, fontRevision,
     ],
   );
 
@@ -215,7 +227,8 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
       let history = cur.history;
       if (result.ok) {
         const label =
-          s.mode === "drawing" ? "Drawing" : s.mode === "barcode"
+          s.mode === "layout" ? "Layout: " + s.textBlocks.map((b) => b.text).filter(Boolean).join(" / ")
+            : s.mode === "drawing" ? "Drawing" : s.mode === "barcode"
             ? "▮ " + s.barcode
             : s.line1 + (s.twoLines && s.line2 ? " / " + s.line2 : "");
         history = [{ text: label, snap: snapshot(s) }, ...history].slice(0, 8);
@@ -294,14 +307,18 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
 
   // ----- mount: fonts, reconnect, print events, keyboard -----
 
+  const fontLoadKey = JSON.stringify(state.mode === "layout"
+    ? [...new Set(state.textBlocks.map(blockFont))]
+    : [`${state.fontFamily === "display" ? 400 : state.bold ? 700 : 500} 22px ${fontStack(state.fontFamily)}`]);
   useEffect(() => {
     let cancelled = false;
     // Fonts are loaded lazily by the browser, including bundled fonts not yet used.
-    void document.fonts.load(`${state.bold ? 700 : 500} 22px ${fontStack(state.fontFamily)}`)
+    const fonts: string[] = JSON.parse(fontLoadKey);
+    void Promise.all(fonts.map((font) => document.fonts.load(font)))
       .then(() => { if (!cancelled) setFontRevision((v) => v + 1); })
       .catch(() => { /* The canvas can still use its fallback font. */ });
     return () => { cancelled = true; };
-  }, [state.fontFamily, state.bold]);
+  }, [fontLoadKey]);
 
   useEffect(() => {
     if (document.fonts && document.fonts.ready) {
@@ -367,6 +384,24 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     setPadding: (v) => patch({ padding: v }),
     toggleTwo: () => patch({ twoLines: !stateRef.current.twoLines }),
     setMode: (m) => patch({ mode: m, print: null }),
+    addTextBlock: () => setState((s) => {
+      const id = `block_${textBlockId++}`;
+      const layout = textLayout(s.textBlocks, s.labelLength, s.stretch);
+      return {
+        ...s, selectedBlockId: id, print: null,
+        textBlocks: [...s.textBlocks, {
+          id, text: `Text ${s.textBlocks.length + 1}`, fontFamily: s.fontFamily,
+          size: 18, bold: false, x: Math.max(4, ...layout.blocks.map((b) => b.x + b.width + 6)), y: 4,
+        }],
+      };
+    }),
+    updateTextBlock: (id, changes) => setState((s) => ({
+      ...s, print: null, textBlocks: s.textBlocks.map((b) => b.id === id ? { ...b, ...changes } : b),
+    })),
+    removeTextBlock: (id) => setState((s) => {
+      const textBlocks = s.textBlocks.filter((b) => b.id !== id);
+      return { ...s, textBlocks, print: null, selectedBlockId: s.selectedBlockId === id ? textBlocks[0]?.id ?? null : s.selectedBlockId };
+    }),
     startStroke: (point) => setState((s) => ({
       ...s, print: null,
       drawing: [...s.drawing, { points: [point], size: s.brushSize, erase: s.drawTool === "eraser" }],
@@ -387,6 +422,9 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
       setState((s) => ({
         ...s, fontFamily: id, print: null,
         customFonts: [...s.customFonts, { id, label: file.name.replace(/\.[^.]+$/, "") }],
+        textBlocks: s.mode === "layout"
+          ? s.textBlocks.map((b) => b.id === s.selectedBlockId ? { ...b, fontFamily: id } : b)
+          : s.textBlocks,
       }));
     },
     setFontSize: (f) => patch({ font: f }),

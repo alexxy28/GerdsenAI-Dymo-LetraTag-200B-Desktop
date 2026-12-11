@@ -3,12 +3,15 @@ import { FONTS, FONT_ORDER } from "../data";
 import { DEFAULT_DRAWING_MM, MAX_LABEL_MM, MIN_LABEL_MM } from "../drawing";
 import { useStore } from "../store";
 import { css, SEC_LABEL, seg } from "../ui";
+import type { FontFamily } from "../types";
 
 const hint = css("font-size:11px;color:#8a8a92;line-height:1.5;margin-top:8px;");
 const field = css("width:100%;padding:9px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#161619;color:#f2f2f4;");
 
-export function FontPicker() {
+export function FontPicker({ value, onChange }: { value?: FontFamily; onChange?: (font: FontFamily) => void } = {}) {
   const s = useStore();
+  const selectedFont = value ?? s.state.fontFamily;
+  const selectFont = onChange ?? s.setFontFamily;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   return (
@@ -16,14 +19,14 @@ export function FontPicker() {
       <div style={css(SEC_LABEL)}>Typeface</div>
       <div style={css("display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;")}>
         {FONT_ORDER.map((id) => (
-          <button key={id} onClick={() => s.setFontFamily(id)}
-            style={{ ...css(seg(s.state.fontFamily === id)), fontFamily: FONTS[id].stack }}>
+          <button key={id} onClick={() => selectFont(id)}
+            style={{ ...css(seg(selectedFont === id)), fontFamily: FONTS[id].stack }}>
             {FONTS[id].label}
           </button>
         ))}
         {s.state.customFonts.map((font) => (
-          <button key={font.id} title={font.label} onClick={() => s.setFontFamily(font.id)}
-            style={{ ...css(seg(s.state.fontFamily === font.id)), fontFamily: `"${font.id}"`, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <button key={font.id} title={font.label} onClick={() => selectFont(font.id)}
+            style={{ ...css(seg(selectedFont === font.id)), fontFamily: `"${font.id}"`, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>
             {font.label}
           </button>
         ))}
@@ -67,7 +70,7 @@ export function LabelLength() {
       <div style={css(SEC_LABEL)}>Label length</div>
       <div style={css("display:flex;gap:6px;margin-bottom:8px;")}>
         <button style={css(seg(!state.labelLength))} onClick={() => patch({ labelLength: 0 })}>
-          {state.mode === "drawing" ? "Default (60 mm)" : "Auto"}
+          {state.mode === "drawing" || state.mode === "layout" ? "Default (60 mm)" : "Auto"}
         </button>
         <button style={css(seg(!!state.labelLength))} onClick={() => patch({ labelLength: DEFAULT_DRAWING_MM })}>Custom</button>
       </div>
@@ -84,7 +87,9 @@ export function LabelLength() {
         {MIN_LABEL_MM}–{MAX_LABEL_MM} mm, approximate; printer feed/cut margins add extra tape.
         {state.mode === "drawing"
           ? " Shortening hides drawing outside the canvas without deleting it."
-          : " Text and barcodes expand the label if needed, so content is never cropped."}
+          : state.mode === "layout"
+            ? " Blocks stay within the canvas; long text expands the label. Positions are in printer pixels."
+            : " Text and barcodes expand the label if needed, so content is never cropped."}
       </div>
     </div>
   );
