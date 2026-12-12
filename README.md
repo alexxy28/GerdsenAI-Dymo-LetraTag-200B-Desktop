@@ -64,6 +64,10 @@ on macOS, right-click the app → *Open* (or `xattr -dr com.apple.quarantine "La
 - **Layout mode** — place multiple independent text blocks on one label. Each block has its own
   font (including imported fonts), pixel size, bold setting and X/Y position. Drag blocks, nudge with
   arrow keys (Shift for 10 px), or align them left/centre/right and top/middle/bottom.
+  Select a block and use **Ctrl+C / Ctrl+V** (**Cmd+C / Cmd+V** on Mac), or the Copy/Paste block
+  buttons, to duplicate its text, font, size and bold setting. Each paste selects a new, slightly
+  offset block. The block clipboard is internal to the current app session; copy/paste inside text
+  fields remains normal text editing.
   Selection outlines never print. All blocks are combined into one print, and Recent restores the
   whole layout. The canvas defaults to 60 mm and supports custom lengths; long blocks expand it
   rather than being cut off. Blocks are kept inside the 30-pixel-high printable area.

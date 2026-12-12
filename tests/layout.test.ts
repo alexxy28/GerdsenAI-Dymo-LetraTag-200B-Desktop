@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { blockFont, textLayout } from "../src/layout";
+import { blockFont, pastedTextBlock, textLayout } from "../src/layout";
 import { lengthPixels } from "../src/drawing";
 import type { TextBlock } from "../src/types";
 
@@ -57,5 +57,28 @@ describe("text block layout", () => {
     expect(layout.width).toBe(1005);
     expect(layout.blocks[0].width).toBe(1003);
     expect(layout.blocks[0].x).toBe(2);
+  });
+  it("pastes an independent block with all styles preserved and a fresh ID", () => {
+    mockMetrics();
+    const original = block({ fontFamily: "custom_imported", size: 13, bold: true });
+    const pasted = pastedTextBlock(original, "two", 4, 60, 2);
+    expect(pasted).toEqual({ ...original, id: "two", x: 9, y: 8 });
+    pasted.text = "Changed";
+    expect(original.text).toBe("Hello");
+    expect(original.x).toBe(5);
+  });
+  it("offsets repeated pastes and keeps them within the canvas", () => {
+    mockMetrics();
+    const original = block();
+    expect(pastedTextBlock(original, "two", 4, 60, 2).x).toBe(9);
+    expect(pastedTextBlock(original, "three", 8, 60, 2).x).toBe(13);
+    const edge = pastedTextBlock(block({ x: 999, y: 999 }), "edge-copy", 4, 60, 2);
+    expect(edge.x).toBe(lengthPixels(60, 2) - 53 - 4);
+    expect(edge.y).toBe(11);
+  });
+  it("uses the whole layout width when another block has expanded the label", () => {
+    mockMetrics();
+    const pasted = pastedTextBlock(block({ x: 400 }), "copy", 4, 60, 2, [block({ id: "wide", text: "A".repeat(60) })]);
+    expect(pasted.x).toBe(404);
   });
 });

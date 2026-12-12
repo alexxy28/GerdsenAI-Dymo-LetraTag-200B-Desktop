@@ -13,6 +13,14 @@ export function LayoutCanvas() {
   const drag = useRef<{ id: string; pointer: number; clientX: number; clientY: number; x: number; y: number; scrollX: number } | null>(null);
   const layout = textLayout(state.textBlocks, state.labelLength, state.stretch);
   useEffect(() => {
+    // After keyboard paste, keep keyboard nudging on the newly selected block.
+    // Never steal focus from the sidebar's text/style inputs.
+    if (!(document.activeElement instanceof HTMLElement) || !document.activeElement.hasAttribute("data-layout-block")) return;
+    const selected = Array.from(scroll.current?.querySelectorAll<HTMLButtonElement>("[data-layout-block]") || [])
+      .find((button) => button.dataset.layoutBlock === state.selectedBlockId);
+    if (selected !== document.activeElement) selected?.focus();
+  }, [state.selectedBlockId]);
+  useEffect(() => {
     if (!canvas.current) return;
     paint(canvas.current, bitmap, state, "drawing");
     canvas.current.style.width = `${bitmap.w * ZOOM}px`;
@@ -27,7 +35,7 @@ export function LayoutCanvas() {
         {layout.blocks.map((item, i) => {
           const selected = state.selectedBlockId === item.block.id;
           return (
-            <button key={item.block.id} aria-label={`Move text block ${i + 1}: ${item.block.text || "empty"}`}
+            <button key={item.block.id} data-layout-block={item.block.id} aria-label={`Move text block ${i + 1}: ${item.block.text || "empty"}`}
               title="Drag to move; arrow keys nudge the selected block"
               style={{
                 position: "absolute", left: item.x * ZOOM, top: item.y * ZOOM,

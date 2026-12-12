@@ -8,12 +8,18 @@ const field = css("width:100%;padding:9px;border-radius:8px;border:1px solid rgb
 const hint = css("font-size:11px;color:#8a8a92;line-height:1.5;");
 
 export function LayoutControls() {
-  const { state, patch, addTextBlock, updateTextBlock, removeTextBlock } = useStore();
+  const { state, patch, addTextBlock, updateTextBlock, removeTextBlock, copyTextBlock, pasteTextBlock, canPasteTextBlock } = useStore();
   const layout = textLayout(state.textBlocks, state.labelLength, state.stretch);
   const selected = layout.blocks.find((b) => b.block.id === state.selectedBlockId);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <button onClick={addTextBlock} style={css(seg(false))}>+ Add text block</button>
+      <div style={{ display: "flex", gap: 6 }}>
+        <button disabled={!selected} onClick={copyTextBlock} title="Copy selected block (Ctrl+C / Cmd+C)"
+          style={css(seg(false))}>Copy block</button>
+        <button disabled={!canPasteTextBlock} onClick={pasteTextBlock} title="Paste copied block (Ctrl+V / Cmd+V)"
+          style={css(seg(false))}>Paste block</button>
+      </div>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
         {state.textBlocks.map((b, i) => (
           <button key={b.id} title={b.text} aria-label={`Select text block ${i + 1}`}
@@ -64,7 +70,7 @@ export function LayoutControls() {
           <button onClick={() => removeTextBlock(selected.block.id)} style={css(seg(false))}>Delete block</button>
         </>
       ) : <div style={hint}>Add a block, or select one on the label to edit it.</div>}
-      <div style={hint}>Drag blocks on the label. Use arrow keys on a focused block to move 1 px (Shift: 10 px). Selection outlines do not print. All blocks print together.</div>
+      <div style={hint}>Drag blocks on the label. Use arrow keys on a focused block to move 1 px (Shift: 10 px). Ctrl+C / Ctrl+V (Mac: Cmd+C / Cmd+V) copies and pastes the selected block with its font, size and style. The block clipboard lasts for this app session. Selection outlines do not print. All blocks print together.</div>
     </div>
   );
 }

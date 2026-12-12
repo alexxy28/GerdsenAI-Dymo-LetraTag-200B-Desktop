@@ -17,7 +17,8 @@ import * as backend from "./backend";
 import { fontStack } from "./data";
 import { buildBitmap, buildPrintBitmap, bitmapToPngBase64 } from "./raster";
 import type { Bitmap, DrawPoint, LabelState, PrintResult, Snapshot, TextBlock } from "./types";
-import { blockFont, textLayout } from "./layout";
+import { blockFont, pastedTextBlock, textLayout } from "./layout";
+import { layoutClipboardAction } from "./layoutClipboard";
 
 let fontImportId = 0;
 let textBlockId = 2;
@@ -145,6 +146,9 @@ export interface Store {
   addTextBlock: () => void;
   updateTextBlock: (id: string, changes: Partial<Omit<TextBlock, "id">>) => void;
   removeTextBlock: (id: string) => void;
+  copyTextBlock: () => void;
+  pasteTextBlock: () => void;
+  canPasteTextBlock: boolean;
   // style
   setFontSize: (f: "S" | "M" | "L") => void;
   setFontFamily: (f: LabelState["fontFamily"]) => void;
@@ -185,6 +189,8 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<LabelState>(initialState);
   const [fontsReady, setFontsReady] = useState(false);
   const [fontRevision, setFontRevision] = useState(0);
+  const [canPasteTextBlock, setCanPasteTextBlock] = useState(false);
+  const blockClipboard = useRef<{ block: TextBlock; pastes: number } | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -196,6 +202,29 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     setState((s) => ({
       ...s, ...snap, print: null,
       selectedBlockId: snap.textBlocks ? snap.textBlocks[0]?.id ?? null : s.selectedBlockId,
+    }));
+  }, []);
+
+  const copyTextBlock = useCallback(() => {
+    const s = stateRef.current;
+    if (s.screen !== "editor" || s.mode !== "layout" || s.settingsOpen || s.print) return;
+    const block = s.textBlocks.find((b) => b.id === s.selectedBlockId);
+    if (!block) return;
+    const item = textLayout(s.textBlocks, s.labelLength, s.stretch).blocks.find((b) => b.block.id === block.id)!;
+    // Capture a value snapshot: later edits/deletion must not alter the copied block.
+    blockClipboard.current = { block: { ...block, x: item.x, y: item.y }, pastes: 0 };
+    setCanPasteTextBlock(true);
+  }, []);
+
+  const pasteTextBlock = useCallback(() => {
+    const s = stateRef.current;
+    const clipboard = blockClipboard.current;
+    if (!clipboard || s.screen !== "editor" || s.mode !== "layout" || s.settingsOpen || s.print) return;
+    const block = pastedTextBlock(
+      clipboard.block, `block_${textBlockId++}`, ++clipboard.pastes * 4, s.labelLength, s.stretch, s.textBlocks,
+    );
+    setState((current) => ({
+      ...current, textBlocks: [...current.textBlocks, block], selectedBlockId: block.id, print: null,
     }));
   }, []);
 
@@ -351,6 +380,20 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     );
 
     const onKey = (e: KeyboardEvent) => {
+      const s = stateRef.current;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const action = layoutClipboardAction(e, {
+        enabled: s.screen === "editor" && s.mode === "layout" && !s.settingsOpen && !s.print,
+        editing: !!target?.closest("input, textarea, select") || !!target?.isContentEditable,
+        hasSelection: s.textBlocks.some((b) => b.id === s.selectedBlockId),
+        canPaste: !!blockClipboard.current,
+      });
+      if (action) {
+        e.preventDefault();
+        if (action === "copy") copyTextBlock();
+        else pasteTextBlock();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && (e.key === "p" || e.key === "P")) {
         if (stateRef.current.screen === "editor") {
           e.preventDefault();
@@ -378,6 +421,9 @@ export function LabelStudioProvider({ children }: { children: ReactNode }) {
     bitmap,
     patch,
     applySnapshot,
+    copyTextBlock,
+    pasteTextBlock,
+    canPasteTextBlock,
     setLine1: (v) => patch({ line1: v, print: null }),
     setLine2: (v) => patch({ line2: v, print: null }),
     setBarcode: (v) => patch({ barcode: v, print: null }),

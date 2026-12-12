@@ -36,3 +36,18 @@ export function textLayout(blocks: TextBlock[], length: number, stretch: number)
     })),
   };
 }
+
+/** Copy every block setting, but give the pasted block its own identity and position. */
+export function pastedTextBlock(source: TextBlock, id: string, offset: number, length: number, stretch: number, blocks: TextBlock[] = []): TextBlock {
+  const layout = textLayout([...blocks, source], length, stretch);
+  const item = layout.blocks[layout.blocks.length - 1];
+  const shifted = (position: number, max: number) => {
+    // Near an edge, offset inward rather than putting the copy directly on top.
+    return Math.round(Math.max(0, Math.min(max, position + offset <= max ? position + offset : position - offset)));
+  };
+  return {
+    ...source, id,
+    x: shifted(item.x, layout.width - item.width),
+    y: shifted(item.y, HEAD_PX - item.height),
+  };
+}
